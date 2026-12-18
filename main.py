@@ -1,36 +1,42 @@
 #!/usr/bin/env python3
-"""Write one funny excuse for being late to work to entry.txt.
+"""Late-to-work excuse, one line, written to entry.txt.
 
-Stdlib only, deterministic, no network. The output directory is taken
-from MAKEFUN_OUTPUT_DIR when set, otherwise /output; when that is not
-writable (local testing), falls back to ./output.
+Deterministic and offline. MAKEFUN_OUTPUT_DIR wins when set; the
+default target is /output, with ./output as the local fallback.
 """
 
-import os
-import stat
+from os import W_OK, access, chmod, environ, getcwd, makedirs
+from os.path import join
 
-ENTRY = "Sorry I'm late — I woke up on time, but my bed made a counteroffer."
+EXCUSE = "Sorry I'm late — I woke up on time, but my bed made a counteroffer."
+MAX_CHARS = 140
 
 
-def main() -> None:
-    text = ENTRY
-    assert 1 <= len(text) <= 140, len(text)
-    assert "\n" not in text
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+def pick_directory():
+    """Return the first writable destination directory."""
+    preferred = environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     try:
-        os.makedirs(out_dir, exist_ok=True)
-        if not os.access(out_dir, os.W_OK):
-            raise PermissionError(out_dir)
+        makedirs(preferred, exist_ok=True)
     except OSError:
-        out_dir = os.path.join(os.getcwd(), "output")
-        os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)  # 0644
-    print(path)
-    print(len(text))
+        preferred = ""
+    if preferred and access(preferred, W_OK):
+        return preferred
+    fallback = join(getcwd(), "output")
+    makedirs(fallback, exist_ok=True)
+    return fallback
+
+
+def write_excuse():
+    """Validate the line, persist it, and report where it landed."""
+    assert 1 <= len(EXCUSE) <= MAX_CHARS, len(EXCUSE)
+    assert EXCUSE == EXCUSE.strip() and "\n" not in EXCUSE
+    destination = join(pick_directory(), "entry.txt")
+    with open(destination, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(EXCUSE)
+    chmod(destination, 0o644)
+    print(destination)
+    print(len(EXCUSE))
 
 
 if __name__ == "__main__":
-    main()
+    write_excuse()
